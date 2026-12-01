@@ -546,9 +546,44 @@ Si tenés CUIT, sos monotributista, trabajás en relación de dependencia o ten�
 // La lista completa (todas las provincias) se inyecta al armar el archivo desde
 // el Excel de Omint: node build.mjs ... --lista "Lista de precios Empresas.xls".
 // No se versiona en el repositorio. null = sin lista cargada.
-const LISTA_DATA = /*__LISTA__*/null;
-const LISTA_PRECIOS = LISTA_DATA ? `Lista Empresas · ${LISTA_DATA.vigencia}` : "Sin lista de precios cargada";
-const PROVINCIAS = LISTA_DATA ? Object.keys(LISTA_DATA.provincias).sort((a, b) => (a === "AMBA" ? -1 : b === "AMBA" ? 1 : a.localeCompare(b, "es"))) : [];
+// En la versión web, si el cotizador tiene publicada una lista más nueva, el CRM
+// la toma de ahí (aplicarLista) y la recuerda en este dispositivo.
+let LISTA_DATA = /*__LISTA__*/null;
+let LISTA_PRECIOS = "";
+let PROVINCIAS = [];
+const _planesCache = {};
+const MESES_LISTA = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+// "Diciembre 2026" → número comparable (0 si no se entiende).
+function ordenVigencia(v) {
+  const m = String(v || "").toLowerCase().match(/([a-záéíóú]+)\s+(\d{4})/);
+  const i = m ? MESES_LISTA.indexOf(m[1]) : -1;
+  return i < 0 ? 0 : Number(m[2]) * 12 + i;
+}
+function aplicarLista(l) {
+  LISTA_DATA = l;
+  LISTA_PRECIOS = l ? `Lista Empresas · ${l.vigencia}` : "Sin lista de precios cargada";
+  PROVINCIAS = l ? Object.keys(l.provincias).sort((a, b) => (a === "AMBA" ? -1 : b === "AMBA" ? 1 : a.localeCompare(b, "es"))) : [];
+  Object.keys(_planesCache).forEach((k) => delete _planesCache[k]);
+}
+// Devuelve true si la lista recibida es más nueva que la que está en uso.
+function actualizarListaSiEsNueva(l, guardar) {
+  if (!l || !l.zonas || !l.provincias || ordenVigencia(l.vigencia) <= ordenVigencia(LISTA_DATA && LISTA_DATA.vigencia)) return false;
+  aplicarLista(l);
+  if (guardar) {
+    try {
+      localStorage.setItem("crm_lista_precios", JSON.stringify(l));
+    } catch (e) {
+      // sin localStorage: se vuelve a pedir al cotizador en el próximo ingreso
+    }
+  }
+  return true;
+}
+aplicarLista(LISTA_DATA);
+try {
+  if (typeof localStorage !== "undefined") actualizarListaSiEsNueva(JSON.parse(localStorage.getItem("crm_lista_precios") || "null"), false);
+} catch (e) {
+  // lista guardada ilegible: se usa la del archivo
+}
 const TRAMOS = [
   { key: "1 a 10", min: 1, max: 10 },
   { key: "11 a 99", min: 11, max: 99 },
@@ -579,7 +614,6 @@ const PYME_EXTRA = {
 };
 
 // Planes que se venden en una provincia, con sus tarifas por tramo.
-const _planesCache = {};
 function planesDeProvincia(provincia) {
   if (!LISTA_DATA) return [];
   const zid = LISTA_DATA.provincias[provincia] || LISTA_DATA.provincias.Mendoza || Object.values(LISTA_DATA.provincias)[0];

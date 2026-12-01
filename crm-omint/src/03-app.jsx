@@ -320,6 +320,8 @@ export default function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const sincronizandoRef = useRef(false);
+  const listaRevisadaRef = useRef(false);
+  const [, setListaVersion] = useState(0);
 
   // Dónde está instalado el cotizador: se prueba la dirección de Ajustes y las
   // ubicaciones habituales (carpeta hermana, raíz del sitio, subdominio).
@@ -379,6 +381,20 @@ export default function App() {
         }
         const data = await r.json();
         if (!data.ok) throw new Error(data.error || "Error del cotizador");
+        // Lista de precios: una vez por ingreso (o al sincronizar a mano) se toma la vigente del cotizador.
+        if (manual || !listaRevisadaRef.current) {
+          listaRevisadaRef.current = true;
+          try {
+            const ri = await fetch(urlCotizador("init"), { method: "POST", headers: { "Content-Type": "application/json", "X-Cot-Token": token }, body: "{}", cache: "no-store" });
+            const di = await ri.json();
+            if (di && di.ok && actualizarListaSiEsNueva(di.lista, true)) {
+              setListaVersion((v) => v + 1);
+              showToast(`✓ Precios actualizados: ${LISTA_PRECIOS}`);
+            }
+          } catch (e) {
+            // si falla, se sigue con la lista actual
+          }
+        }
         // Ya registradas: por id, o por fecha + planes + montos (las anteriores a este cambio no tenían id compartido).
         const firma = (fecha, planes) => `${fecha}|${planes.map((p) => `${String(p.plan || p.nombre).replace("Plan ", "")}:${Math.round(p.aPagar)}`).join(",")}`;
         const conocidas = new Set(settingsRef.current.cotIgnoradas || []);
