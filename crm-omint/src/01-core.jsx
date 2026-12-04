@@ -565,9 +565,15 @@ function aplicarLista(l) {
   PROVINCIAS = l ? Object.keys(l.provincias).sort((a, b) => (a === "AMBA" ? -1 : b === "AMBA" ? 1 : a.localeCompare(b, "es"))) : [];
   Object.keys(_planesCache).forEach((k) => delete _planesCache[k]);
 }
-// Devuelve true si la lista recibida es más nueva que la que está en uso.
+// Para comparar listas: mismo contenido aunque el servidor (PHP) devuelva [] en vez de {}.
+const firmaLista = (l) =>
+  JSON.stringify(l ? { vigencia: l.vigencia, provincias: l.provincias, zonas: l.zonas } : null, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, c) => ((o[c] = v[c]), o), {}) : v)).replace(/\{\}|\[\]/g, "null");
+// La lista del cotizador manda: se usa si es distinta de la actual (también una
+// corrección del mismo mes). La guardada en el dispositivo solo si no es más vieja.
+// Devuelve true si cambió la lista en uso.
 function actualizarListaSiEsNueva(l, guardar) {
-  if (!l || !l.zonas || !l.provincias || ordenVigencia(l.vigencia) <= ordenVigencia(LISTA_DATA && LISTA_DATA.vigencia)) return false;
+  if (!l || !l.zonas || !l.provincias) return false;
+  if (guardar ? firmaLista(l) === firmaLista(LISTA_DATA) : ordenVigencia(l.vigencia) < ordenVigencia(LISTA_DATA && LISTA_DATA.vigencia)) return false;
   aplicarLista(l);
   if (guardar) {
     try {
